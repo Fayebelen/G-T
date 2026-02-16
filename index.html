@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>决策行为研究</title>
+  <style>
+    :root { --primary-color:#4a90e2; --bg-color:#f5f7fa; }
+    body{
+      font-family:"Microsoft YaHei", sans-serif;
+      background-color:var(--bg-color);
+      display:flex; justify-content:center; align-items:center;
+      min-height:100vh; margin:0;
+    }
+    .container{
+      background:#fff; padding:2rem; border-radius:12px;
+      box-shadow:0 4px 20px rgba(0,0,0,0.1);
+      width:90%; max-width:650px; text-align:center;
+    }
+    .hidden{ display:none; }
+
+    .form-group{ text-align:left; margin-bottom:15px; }
+    label{ display:block; margin-bottom:5px; font-weight:bold; }
+    input, select{
+      width:100%; padding:10px; border:1px solid #ddd;
+      border-radius:6px; box-sizing:border-box;
+    }
+
+    button{
+      background-color:var(--primary-color); color:#fff;
+      border:none; padding:12px 30px; border-radius:6px;
+      cursor:pointer; font-size:16px; transition:opacity .2s;
+    }
+    button:hover{ opacity:.92; }
+    button:disabled{ opacity:.6; cursor:not-allowed; }
+
+    .instructions{ text-align:left; line-height:1.6; color:#333; }
+    .highlight{ color:#e74c3c; font-weight:bold; }
+
+    #dice-box{ font-size:80px; margin:20px 0; }
+    .rolling{ animation:shake .5s infinite; }
+    @keyframes shake{
+      0%{transform:translate(0,0) rotate(0);}
+      25%{transform:translate(5px,5px) rotate(5deg);}
+      50%{transform:translate(-5px,-5px) rotate(-5deg);}
+      75%{transform:translate(5px,-5px) rotate(5deg);}
+      100%{transform:translate(0,0) rotate(0);}
+    }
+
+    .game-area{
+      display:flex; justify-content:space-around; align-items:center;
+      margin-top:30px;
+    }
+    .avatar-box{ width:140px; }
+    .avatar{
+      width:80px; height:80px; background:#ddd; border-radius:50%;
+      margin:0 auto 10px;
+      display:flex; align-items:center; justify-content:center;
+      font-size:40px;
+    }
+    .slider-container{ margin:40px 0; }
+    #resource-slider{ width:100%; height:15px; }
+    .result-text{ font-size:20px; margin:20px 0; font-weight:bold; }
+
+    .status{
+      margin-top:14px;
+      font-size:14px;
+      color:#555;
+      text-align:left;
+      background:#f3f6ff;
+      border:1px solid #dfe8ff;
+      padding:10px 12px;
+      border-radius:8px;
+      display:none;
+      white-space:pre-line;
+    }
+    .status.error{
+      background:#fff3f3;
+      border-color:#ffd6d6;
+      color:#a40000;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <div id="step1">
+    <h2>参与者信息登记</h2>
+
+    <div class="form-group">
+      <label>姓名</label>
+      <input type="text" id="name" placeholder="请务必填写填真实姓名">
+    </div>
+
+    <div class="form-group">
+      <label>性别</label>
+      <select id="gender">
+        <option value="male">男</option>
+        <option value="female">女</option>
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label>出生日期</label>
+      <input type="date" id="birthday">
+    </div>
+
+    <button id="btn-next" onclick="showInstructions()">下一步</button>
+    <div id="status1" class="status"></div>
+  </div>
+
+  <div id="step2" class="hidden">
+    <h2>任务指导语</h2>
+    <div class="instructions">
+      <p>在本任务中，你会随机匹配到另一名参与者，你将扮演<span class="highlight">“分配者”（Dictator）</span>，另一名参与者为<span class="highlight">“接受者”（Receiver）</span>。</p>
+      <p>请仔细阅读以下规则：</p>
+      <ul>
+        <li>你拥有 <strong>100 点</strong> 资源（points）。</li>
+        <li>你需要决定给接受者多少点（give），剩余点数归你所有（take = 100 - give）。</li>
+        <li>接受者不会做任何决定：不能拒绝、不能反馈、不能报复、不能回馈。</li>
+        <li>接受者不知道你的身份。你的选择是匿名的，不会被评价，也不会用于奖励或惩罚。</li>
+      </ul>
+      <p>本任务没有“正确答案”。请根据你当下的真实想法做出决定。</p>
+    </div>
+    <button onclick="startMatching()">开始匹配</button>
+  </div>
+
+  <div id="step3" class="hidden">
+    <h3>正在匹配对手...</h3>
+    <div id="dice-box">🎲</div>
+    <p>系统正在为您寻找另一位在线参与者</p>
+  </div>
+
+  <div id="step4" class="hidden">
+    <h3>资源分配任务</h3>
+    <div class="game-area">
+      <div class="avatar-box">
+        <div class="avatar" style="background:#a8d8ea;">👤</div>
+        <p>分配者<br><strong id="display-name"></strong></p>
+      </div>
+      <div style="font-size:24px;">VS</div>
+      <div class="avatar-box">
+        <div class="avatar" style="background:#fbc7d4;">👤</div>
+        <p>接受者<br><strong>匿名参与者</strong></p>
+      </div>
+    </div>
+
+    <div class="slider-container">
+      <p>请拖动滑块决定分配额度：</p>
+      <input type="range" id="resource-slider" min="0" max="100" value="50">
+      <div class="result-text">
+        给予接受者：<span id="give-val" class="highlight">50</span> 点<br>
+        自己保留：<span id="take-val">50</span> 点
+      </div>
+    </div>
+
+    <button id="btn-submit" onclick="finishTask()">确认提交</button>
+    <div id="status4" class="status"></div>
+  </div>
+</div>
+
+<!-- Supabase JS（走 jsdelivr CDN） -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<script>
+  /***********************
+   * 1) Supabase 配置
+   ***********************/
+  // 由你提供的 anon token 里的 ref 推出来的项目 URL（建议你去 Settings→API 再核对一次）
+  const SUPABASE_URL = "https://vxhxepregxsjwenmcncjl.supabase.co";
+
+  // ✅ 用 publishable key（前端可用）
+  const SUPABASE_KEY = "sb_publishable_pNTtkMz5KAHLLOO5P6jl7A_1vHQEkWE";
+
+  // 你表名如果不是 dictator_results，就改这里：
+  const TABLE_NAME = "G&T collection";
+
+  const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  /***********************
+   * 2) 工具函数
+   ***********************/
+  function setStatus(elId, msg, isError=false) {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    el.textContent = msg || "";
+    el.classList.toggle("error", !!isError);
+    el.style.display = msg ? "block" : "none";
+  }
+
+  function getOrCreateParticipantId() {
+    const key = "dg_participant_id";
+    let pid = localStorage.getItem(key);
+    if (!pid) {
+      pid = "P-" + cryptoRandomString(12);
+      localStorage.setItem(key, pid);
+    }
+    return pid;
+  }
+
+  function cryptoRandomString(len) {
+    const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+    const bytes = new Uint8Array(len);
+    (crypto || window.crypto).getRandomValues(bytes);
+    let out = "";
+    for (let i = 0; i < len; i++) out += chars[bytes[i] % chars.length];
+    return out;
+  }
+
+  function safeDateOrNull(value) {
+    // value 期望是 "YYYY-MM-DD"，空则写 null（避免 date 报错）
+    return value && value.trim() ? value.trim() : null;
+  }
+
+  /***********************
+   * 3) 你的原页面逻辑
+   ***********************/
+  let userName = "";
+
+  function showInstructions() {
+    setStatus("status1", "");
+
+    userName = document.getElementById('name').value.trim() || "参与者";
+
+    // 你如果想把“手机号必填”恢复成必填，把下面 if 打开即可：
+    // if(!document.getElementById('phone').value.trim()) {
+    //   setStatus("status1", "请填写手机号（如果实验要求）", true);
+    //   return;
+    // }
+
+    document.getElementById('step1').classList.add('hidden');
+    document.getElementById('step2').classList.remove('hidden');
+  }
+
+  function startMatching() {
+    document.getElementById('step2').classList.add('hidden');
+    document.getElementById('step3').classList.remove('hidden');
+
+    const dice = document.getElementById('dice-box');
+    dice.classList.add('rolling');
+
+    setTimeout(() => {
+      dice.classList.remove('rolling');
+      showGame();
+    }, 2500);
+  }
+
+  function showGame() {
+    document.getElementById('step3').classList.add('hidden');
+    document.getElementById('step4').classList.remove('hidden');
+    document.getElementById('display-name').innerText = userName;
+
+    const slider = document.getElementById('resource-slider');
+    const giveVal = document.getElementById('give-val');
+    const takeVal = document.getElementById('take-val');
+
+    slider.oninput = function() {
+      const val = parseInt(this.value, 10);
+      giveVal.innerText = val;
+      takeVal.innerText = 100 - val;
+    };
+  }
+
+  /***********************
+   * 4) 提交到 Supabase
+   ***********************/
+  async function finishTask() {
+    const submitBtn = document.getElementById("btn-submit");
+    submitBtn.disabled = true;
+    setStatus("status4", "正在提交，请稍候…");
+
+    const finalGive = parseInt(document.getElementById('give-val').innerText, 10);
+    const participantId = getOrCreateParticipantId();
+
+    // 收集 step1 信息
+    const payload = {
+      name: (document.getElementById('name').value || "").trim() || null,     // 如果你表里没 name 列，可删掉这一行
+      gender: document.getElementById('gender').value,
+      birthday: safeDateOrNull(document.getElementById('birthday').value),   // date 列建议允许 null
+      give: finalGive,
+      take: 100 - finalGive,
+      user_agent: navigator.userAgent,
+    };
+
+    try {
+      // ⚠️ 你的表里必须存在这些列；如果列名不同会报错
+      const { error } = await supabaseClient
+        .from(TABLE_NAME)
+        .insert([payload]);
+
+      if (error) throw error;
+
+      setStatus("status4", "提交成功！感谢参与实验。");
+      alert(`提交成功！\n您分配给接受者：${finalGive} 点\n感谢参与本次实验。`);
+      // 你也可以在成功后跳转/隐藏按钮等
+    } catch (e) {
+      console.error(e);
+      setStatus(
+        "status4",
+        "提交失败：\n" +
+        (e?.message || "未知错误") +
+        "\n\n常见原因：\n- RLS 未开启或 INSERT policy 未设置\n- 表名/列名不一致\n- date 列不接受空字符串（需要 null）",
+        true
+      );
+    } finally {
+      submitBtn.disabled = false;
+    }
+  }
+</script>
+
+</body>
+</html>
